@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>SiPKA</title>
+
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/jquery.dataTables.min.css">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<style>
+body{
+    font-family:'Segoe UI',sans-serif;
+    margin:0;
+    padding:40px;
+    background:linear-gradient(135deg,#4e73df,#1cc88a);
+}
+
+.container{
+    background:white;
+    padding:30px;
+    border-radius:15px;
+    box-shadow:0 15px 40px rgba(0,0,0,0.15);
+}
+
+/* HEADER */
+.header{
+    display:flex;
+    align-items:center;
+    gap:15px;
+    margin-bottom:25px;
+}
+
+.logo{
+    width:60px;
+    height:60px;
+    object-fit:contain;
+}
+
+.header-text h2{
+    margin:0;
+    font-weight:600;
+    color:#2e2e2e;
+}
+
+.header-text span{
+    font-size:13px;
+    color:#777;
+}
+
+/* INPUT & TABLE */
+input[type="file"]{
+    padding:8px;
+    border-radius:8px;
+    border:1px solid #ddd;
+    background:#f8f9fc;
+    margin-right:10px;
+}
+
+table{
+    font-size:13px;
+    width:100% !important;
+}
+
+th{
+    background:#4e73df;
+    color:white;
+    text-align:center;
+}
+
+td{
+    vertical-align:top;
+    white-space:nowrap;
+}
+
+td.uraian-col{
+    white-space:normal !important;
+    max-width:400px;
+}
+
+.btn-drive{
+    background:linear-gradient(45deg,#36b9cc,#4e73df);
+    color:white;
+    border:none;
+    padding:6px 14px;
+    border-radius:20px;
+    cursor:pointer;
+    font-size:12px;
+    transition:0.3s;
+}
+
+.btn-drive:hover{
+    transform:scale(1.05);
+    box-shadow:0 5px 15px rgba(0,0,0,0.2);
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<!-- HEADER WITH LOGO -->
+<div class="header">
+    <img src="images/logo.png" class="logo">
+    <div class="header-text">
+        <h2>Sistem informasi pengarsipan keuangan</h2>
+        <span>SiPKA</span>
+    </div>
+</div>
+
+<input type="file" id="file" accept=".xlsx,.xls">
+<button id="exportExcel" class="btn-drive">📥 Export Excel</button>
+
+<br><br>
+
+<table id="tbl" class="display nowrap"></table>
+
+</div>
+
+<script>
+let table;
+let fullTableData = [];
+
+const DRIVE_FOLDER_ID = "1y7_sLmvF-MzpPS46ZUXPW5mMjgsvQaYu";
+
+const COLS = [
+  "No",
+  "Tanggal SPM",
+  "No. SPP/SPM",
+  "Tanggal SP2D",
+  "No. SP2D",
+  "Uraian SPP/SPM",
+  "Link Scan",
+  "Jumlah Pengeluaran",
+  "Jumlah Potongan",
+  "Jumlah Pembayaran"
+];
+
+document.getElementById("file").addEventListener("change",function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    const wb = XLSX.read(ev.target.result,{type:"array"});
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet,{
+      header:1,
+      defval:"",
+      blankrows:false
+    });
+    renderTable(rows);
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+function normalize(text){
+  return String(text)
+    .toUpperCase()
+    .replace(/\./g,"")
+    .replace(/\//g,"")
+    .replace(/\s+/g,"")
+    .trim();
+}
+
+function formatDate(val){
+  if(typeof val === "number"){
+    const d = XLSX.SSF.parse_date_code(val);
+    return d.d+"-"+d.m+"-"+d.y;
+  }
+  return val;
+}
+
+function renderTable(rows){
+  let headerIndex = -1;
+
+  for(let i=0;i<rows.length;i++){
+    const row = rows[i].map(c=>normalize(c));
+    if(row.includes("NO") && row.some(c=>c.includes("SPM"))){
+      headerIndex = i;
+      break;
+    }
+  }
+
+  if(headerIndex === -1){
+    alert("Header tidak ditemukan");
+    return;
+  }
+
+  const headers = rows[headerIndex].map(h=>normalize(h));
+  const findContains = k => headers.findIndex(h=>h.includes(k));
+
+  const idxNo          = headers.indexOf("NO");
+  const idxTglSPM      = findContains("TANGGALSPM");
+  const idxNoSPM       = findContains("SPPSPM");
+  const idxTglSP2D     = findContains("TANGGALSP2D");
+  const idxNoSP2D      = findContains("NOSP2D");
+  const idxUraian      = findContains("URAIAN");
+  const idxPengeluaran = findContains("JUMLAHPENGELUARAN");
+  const idxPotongan    = findContains("JUMLAHPOTONGAN");
+  const idxPembayaran  = findContains("JUMLAHPEMBAYARAN");
+
+  const data = [];
+  fullTableData = [];
+
+  rows.slice(headerIndex+1).forEach(r=>{
+    if(r.every(c=>c==="")) return;
+
+    const noSPM = idxNoSPM>=0 ? r[idxNoSPM] : "";
+
+    const rowData = [
+      idxNo>=0 ? r[idxNo] : "",
+      idxTglSPM>=0 ? formatDate(r[idxTglSPM]) : "",
+      noSPM,
+      idxTglSP2D>=0 ? formatDate(r[idxTglSP2D]) : "",
+      idxNoSP2D>=0 ? r[idxNoSP2D] : "",
+      idxUraian>=0 ? r[idxUraian] : "",
+      noSPM,
+      idxPengeluaran>=0 ? r[idxPengeluaran] : "",
+      idxPotongan>=0 ? r[idxPotongan] : "",
+      idxPembayaran>=0 ? r[idxPembayaran] : ""
+    ];
+
+    data.push(rowData);
+    fullTableData.push(rowData);
+  });
+
+  if(table) table.destroy();
+
+  table = $("#tbl").DataTable({
+    data:data,
+    columns:COLS.map(c=>({title:c})),
+    scrollX:true,
+    pageLength:10,
+    columnDefs:[
+      {targets:5,className:"uraian-col"},
+      {
+        targets:6,
+        render:function(d){
+          if(!d) return "";
+          const fileName = d + ".pdf";
+          const url =
+            "https://drive.google.com/drive/folders/" +
+            DRIVE_FOLDER_ID +
+            "?q=" +
+            encodeURIComponent(fileName);
+
+          return `<button class="btn-drive" onclick="window.open('${url}','_blank')">Buka Scan</button>`;
+        }
+      }
+    ]
+  });
+}
+
+document.getElementById("exportExcel").addEventListener("click",function(){
+  if(fullTableData.length===0){
+    alert("Data masih kosong");
+    return;
+  }
+
+  const wsData = [COLS,...fullTableData];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"Monitoring");
+
+  XLSX.writeFile(wb,"Monitoring_SPP_SPM_SP2D.xlsx");
+});
+</script>
+
+</body>
+</html>
